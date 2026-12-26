@@ -6,34 +6,71 @@ const video=document.querySelector('video'),feed=$('feed'),grid=$('grid')
 const ctx=feed.getContext('2d',{willReadFrequently:true}),overlay=grid.getContext('2d')
 let log=[],times=[0,0],running=false,last=0,s,moves,end,selected,cancelAnalysis
 let points=[],map,base,previous,stable=0,pending=false,live=false
-const storage='shah-v1'
-try{({log,times}=JSON.parse(localStorage.getItem(storage))||{log,times})}catch{}
+const storage='shah-v1',archivePrefix='shah-kamera:game:'
+let names=['Lojtari 1','Lojtari 2'],limit=600000,started=null,decision=null
+let storageBlocked=false
+function warn(message){text('warning',message);$('warning').hidden=false}
+try{
+ const saved=JSON.parse(localStorage.getItem(storage))
+ if(saved){
+  if(!Array.isArray(saved.log)||!Array.isArray(saved.times))throw Error()
+  log=saved.log;times=saved.times
+  names=saved.names??['Bardhi','Ziu']
+  limit=saved.limit??(log.length||times.some(Boolean)?0:600000)
+  started=saved.started??null
+  decision=saved.decision??null
+ }
+}catch{storageBlocked=true;warn('Loja e ruajtur nuk lexohet. Ruajtja është pezulluar. Eksporto PGN.')}
+function current(){return {names,limit,started,log,times,decision}}
 function persist(){
- try{localStorage.setItem(storage,JSON.stringify({log,times}))}catch{text('hint','Ruajtja lokale dështoi. Eksporto PGN.')}
+ if(storageBlocked)return false
+ try{localStorage.setItem(storage,JSON.stringify(current()));return true}
+ catch{warn('Ruajtja lokale dështoi. Eksporto ndeshjet në PGN.');return false}
 }
+const active=()=>s.w?0:1
+const played=()=>!!(started||log.length||times.some(Boolean)||decision)
 function tick(){
- let now=performance.now()
- if(running)times[s.w?0:1]+=now-last
+ const now=performance.now(),i=active()
+ if(running){
+  times[i]+=Math.max(0,now-last)
+  if(limit&&times[i]>=limit){
+   times[i]=limit
+   running=false
+   const material=[...s.b].filter(p=>p!=='.'&&(p<'a')!==s.w&&p.toLowerCase()!=='k')
+   decision=material.length?win(1-i,'Skadoi koha'):{result:'1/2-1/2',reason:'Koha skadoi · kundërshtari ka vetëm mbretin'}
+   decision.timeout=true;render();clearDetection()
+  }
+ }
  last=now
 }
-function clock(ms){
- return [3600,60,1].map((n,i)=>String(Math.floor(ms/1000/n)%(i?60:100000)).padStart(2,'0')).join(':')
+function clock(ms,budget=limit){
+ const seconds=budget?Math.ceil(Math.max(0,budget-ms)/1000):Math.floor(ms/1000)
+ const fields=budget&&seconds<3600?[60,1]:[3600,60,1]
+ return fields.map((n,i)=>String(Math.floor(seconds/n)%(i?60:100000)).padStart(2,'0')).join(':')
 }
-function clocks(){
- tick()
+function paintClocks(){
  for(let [i,id] of ['white','black'].entries()){
-  text(id,(i?'Zi  ':'Bardhë  ')+clock(times[i]))
-  $(id).classList.toggle('active',!end&&s.w===!i)
+  const label=clock(times[i]),node=$(i?'timeB':'timeW')
+  if(node.textContent!==label)node.textContent=label
+  $(id).classList.toggle('active',!end&&active()===i)
+  $(id).classList.toggle('low',!!limit&&limit-times[i]<=30000)
  }
 }
+function clocks(){tick();paintClocks()}
 function controls(){
- text('status',end||((s.w?'Bardhi':'Ziu')+(check(s)?' në shah':' në radhë')+(running?'':' · pauzë')))
- text('run',running?'Pauzë':log.length||times.some(Boolean)?'Vazhdo':'Fillo')
+ text('nameW','♔ E bardhë · '+names[0])
+ text('nameB','♚ E zezë · '+names[1])
+ text('status',end||(names[active()]+(check(s)?' në shah':' në radhë')+(running?'':' · pauzë')))
+ text('run',running?'Pauzë':played()?'Vazhdo':'Fillo')
  $('run').disabled=!!end
- $('undo').disabled=!log.length
+ $('undo').disabled=!log.length||!!decision?.manual||!!decision?.timeout
+ $('finishOptions').hidden=!played()||!!end
+ text('configure',played()?'Lojë e re':'Lojtarët dhe koha')
+ $('frame').hidden=!live
+ $('sync').hidden=!live
  $('cal').disabled=!live
  $('sync').disabled=!map||!live||!!end
- clocks()
+ paintClocks()
 }
 function pause(){
  tick();running=false;controls();persist()
@@ -123,14 +160,27 @@ $('demo').onkeydown=e=>{
   preview(index+(e.key==='ArrowRight'?1:-1))
  }
 }
-function historyText(){return log.map((r,i)=>(i%2?'':(i/2+1)+'. ')+r.name).join(' ')}
+function win(i,reason){return {result:i?'0-1':'1-0',reason}}
+function outcome(){
+ const k=key(s,moves)
+ const repetitions=log.filter(r=>r.key===k).length+Number(k===key(initial(),[]))
+ if(!moves.length)return check(s)?win(1-active(),'Mat'):{result:'1/2-1/2',reason:'Pat'}
+ if(dead(s)||s.h>=150||repetitions>=5)return {result:'1/2-1/2',reason:'Barazim'}
+ return null
+}
+function summary(game){
+ const d=game.decision
+ if(!d)return 'E papërfunduar'
+ const winner=d.result==='1-0'?0:d.result==='0-1'?1:null
+ return d.result+' · '+d.reason+(winner===null?'':' · fiton '+game.names[winner])
+}
 function render(){
  selected=null;s=log.at(-1)?.next||initial();moves=legal(s)
- let repetitions=log.filter(r=>r.key===key(s,moves)).length+Number(key(s,moves)===key(initial(),[]))
- end=!moves.length?check(s)?'Mat · fiton '+(s.w?'i ziu':'i bardhi'):'Pat':dead(s)||s.h>=150||repetitions>=5?'Barazim':''
+ decision=decision||outcome()
+ end=decision?summary(current()):''
  if(end)running=false
  controls();board();persist()
- text('history',historyText()||'Ende pa lëvizje')
+ text('history',notation(log)||'Ende pa lëvizje')
  $('history').scrollTop=$('history').scrollHeight
  cancelAnalysis?.()
  if(end)displayAnalysis(end)
@@ -139,29 +189,164 @@ function render(){
 function commit(m,snapshot){
  if(!running||!moves.includes(m))return
  tick()
+ if(!running)return
  log.push({name:san(s,m,moves),next:m.next,key:key(m.next,legal(m.next)),times:[...times]})
  render();clearDetection(snapshot)
 }
 $('run').onclick=()=>{
+ if(end)return
  if(running)pause()
- else{last=performance.now();running=true;controls()}
+ else{
+  if(!played())started=Date.now()
+  last=performance.now();running=true;controls();persist()
+ }
  selected=null;board();clearDetection(base)
 }
 $('undo').onclick=()=>{
- pause();log.pop();times=[...(log.at(-1)?.times||[0,0])];render();clearDetection()
+ pause()
+ if($('undo').disabled)return
+ decision=null;log.pop();times=[...(log.at(-1)?.times||[0,0])];render();clearDetection()
 }
-$('reset').onclick=()=>{
- if(confirm('Të fshihet loja aktuale dhe të nisë një e re?')){
-  running=false;log=[];times=[0,0];render();clearDetection()
+function finish(draw){
+ pause();board();clearDetection(base)
+ if(end||!confirm(draw?'Të regjistrohet barazimi me marrëveshje?':'Të regjistrohet dorëzimi i lojtarit në radhë ('+names[active()]+')?'))return
+ decision={...(draw?{result:'1/2-1/2',reason:'Barazim me marrëveshje'}:win(1-active(),'Dorëzim')),manual:true}
+ render()
+}
+$('resign').onclick=()=>finish(false)
+$('draw').onclick=()=>finish(true)
+function pauseForDialog(){if(running){pause();board();clearDetection(base)}}
+$('reset').onclick=$('configure').onclick=()=>{
+ pauseForDialog()
+ $('playerW').value=names[0];$('playerB').value=names[1]
+ const mins=limit/60000
+ $('duration').value=String(mins)
+ if(!$('duration').value){$('duration').value='custom';$('minutes').value=mins}
+ $('duration').onchange()
+ text('setupNote',played()?'Loja aktuale mbetet në pauzë. Kur të përgatitësh lojën e re, e mëparshmja kalon në arkiv.':'Zgjidh emrat dhe kohën. Të bardhat fillojnë.')
+ $('setup').showModal()
+}
+$('duration').onchange=()=>{
+ $('customRow').hidden=$('minutes').disabled=$('duration').value!=='custom'
+}
+$('swap').onclick=()=>{
+ const a=$('playerW'),b=$('playerB')
+ ;[a.value,b.value]=[b.value,a.value]
+}
+$('cancelSetup').onclick=()=>$('setup').close()
+function compact(){
+ return {...current(),log:log.map(({name,times})=>({name,times}))}
+}
+$('settings').onsubmit=e=>{
+ e.preventDefault()
+ if(played()){
+  // Never replace the only saved copy when the archive cannot be written.
+  try{
+   if(storageBlocked)throw Error()
+   localStorage.setItem(archivePrefix+crypto.randomUUID(),JSON.stringify({...compact(),archived:Date.now()}))
+  }catch{
+   $('setup').close();warn('Arkivimi dështoi. Loja u mbajt. Eksporto PGN dhe kontrollo hapësirën lokale.');return
+  }
  }
+ names=['playerW','playerB'].map((id,i)=>$(id).value.trim()||'Lojtari '+(i+1))
+ limit=60000*Number($('duration').value==='custom'?$('minutes').value:$('duration').value)
+ started=null;decision=null;running=false;log=[];times=[0,0]
+ $('setup').close();render();clearDetection()
 }
-$('save').onclick=()=>{
- let result=end?end.startsWith('Mat')?s.w?'0-1':'1-0':'1/2-1/2':'*'
- let a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob(['[Event "Shah Kamera"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "'+result+'"]\n\n'+historyText()+' '+result],{type:'application/x-chess-pgn'}))
- a.download='shah.pgn';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+function notation(list){return list.map((r,i)=>(i%2?'':(i/2+1)+'. ')+r.name).join(' ')}
+function dateLabel(game){
+ return game.started?new Date(game.started).toLocaleString('sq-AL',{dateStyle:'medium',timeStyle:'short',hour12:false}):'Datë e panjohur'
+}
+function pgn(game){
+ const date=new Date(game.started)
+ const stamp=game.started?[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('.'):'????.??.??'
+ const tags={Event:'Shah Kamera',Site:'?',Date:stamp,Round:'?',White:game.names[0],Black:game.names[1],Result:game.decision?.result||'*',TimeControl:game.limit?String(game.limit/1000):'-'}
+ if(game.decision?.timeout)tags.Termination='time forfeit'
+ return Object.entries(tags).map(([k,v])=>'['+k+' '+JSON.stringify(v)+']').join('\n')+'\n\n'+(notation(game.log)+' '+tags.Result).trim()+'\n'
+}
+function download(games){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([games.map(pgn).join('\n')],{type:'application/x-chess-pgn'}))
+ a.download=games.length===1?'shah.pgn':'ndeshjet.pgn';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+$('save').onclick=()=>download([current()])
+let games=[],reviewGame,frames,at
+const players=g=>'○ '+g.names[0]+'   ·   ● '+g.names[1]
+const meta=g=>dateLabel(g)+' · '+(g.limit?g.limit/60000+' min':'Pa kufi')
+$('archive').onclick=()=>{
+ pauseForDialog()
+ games=[]
+ try{
+  for(const k of Object.keys(localStorage).filter(k=>k.startsWith(archivePrefix))){
+   try{
+    const g=JSON.parse(localStorage.getItem(k))
+    if(!Array.isArray(g.log)||!Array.isArray(g.names))throw Error()
+    games.push(g)
+   }catch{warn('Një ndeshje e dëmtuar nuk u lexua.')}
+  }
+ }catch{warn('Arkivi lokal nuk është i disponueshëm.')}
+ games.sort((a,b)=>b.archived-a.archived)
+ if(played())games.unshift(compact())
+ $('games').replaceChildren()
+ $('exportAll').disabled=!games.length
+ if(!games.length)text('games','Ende nuk ka ndeshje.')
+ for(const g of games){
+  const row=button('games','',()=>review(g))
+  function part(className,value){
+   const span=document.createElement('span')
+   span.className=className
+   span.textContent=value
+   row.append(span)
+  }
+  part('gameDate',(g.archived?'':'Aktuale · ')+meta(g))
+  part('gamePlayers',players(g))
+  part('gameResult',g.decision?.result??(g.archived?'*':'Në pauzë'))
+  part('gameReason',g.decision?.reason??(g.archived?'E papërfunduar':'Në zhvillim'))
+  part('gameCount',g.log.length+' gjysmë-lëvizje  ›')
+ }
+ $('library').showModal()
+}
+$('exportAll').onclick=()=>download(games)
+$('closeList').onclick=()=>$('library').close()
+$('backList').onclick=()=>$('review').close()
+$('exportOne').onclick=()=>download([reviewGame])
+function review(g){
+ reviewGame=g
+ frames=[{state:initial()}]
+ for(const r of g.log){
+  const state=frames.at(-1).state,ms=legal(state)
+  const move=ms.find(m=>san(state,m,ms)===r.name)
+  if(!move){alert('Lëvizjet nuk mund të rindërtohen.');return}
+  frames.push({state:move.next,move})
+ }
+ text('reviewTitle',players(g))
+ text('reviewMeta',meta(g)+' · '+(!g.archived&&!g.decision?'Në pauzë':summary(g)))
+ $('notation').replaceChildren()
+ g.log.forEach((r,i)=>button('notation',(i%2?'':(i/2+1)+'. ')+r.name,()=>seek(i+1)))
+ $('review').showModal();seek(g.log.length)
+}
+function seek(i){
+ if(!frames[i])return
+ at=i
+ drawBoard('replay',frames[i].state,frames[i].move)
+  const elapsed=i===reviewGame.log.length?reviewGame.times:i?reviewGame.log[i-1].times:[0,0]
+ text('reviewClocks','○ '+clock(elapsed[0],reviewGame.limit)+'     ● '+clock(elapsed[1],reviewGame.limit))
+ text('reviewStep',i+' / '+reviewGame.log.length+' · '+(i?reviewGame.log[i-1].name:'Pozicioni fillestar'))
+ $('first').disabled=$('earlier').disabled=!i
+ $('final').disabled=$('later').disabled=i===reviewGame.log.length
+ const buttons=$('notation').children
+ for(let j=0;j<buttons.length;j++)buttons[j].setAttribute('aria-current',String(j===i-1))
+ if(i)$('notation').scrollTop=buttons[i-1].offsetTop-$('notation').offsetTop-32
+}
+$('first').onclick=()=>seek(0)
+$('earlier').onclick=()=>seek(at-1)
+$('later').onclick=()=>seek(at+1)
+$('final').onclick=()=>seek(frames.length-1)
+$('review').onkeydown=e=>{
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(at+(e.key==='ArrowLeft'?-1:1))}
 }
 function calibrate(){
+ document.getElementById('frame').classList.toggle('live',live)
  pause();points=[];map=null;overlay.clearRect(0,0,grid.width,grid.height);clearDetection();controls();board()
 }
 $('cal').onclick=calibrate
@@ -227,6 +412,9 @@ function suspend(){pause();board();clearDetection()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
 window.addEventListener('pagehide',suspend)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+
+
+
 
 
 

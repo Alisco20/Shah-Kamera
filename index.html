@@ -7,6 +7,38 @@
 <link rel="stylesheet" href="style.css">
 <title>Shah Kamera</title>
 <header><strong>♞ &nbsp; Shah Kamera</strong><span id="status"></span></header>
+<nav><button id="configure">Lojtarët dhe koha</button><button id="archive">Ndeshjet e mia</button></nav>
+<p id="warning" role="alert" hidden></p>
+<dialog id="setup" aria-labelledby="setupTitle">
+<form id="settings">
+<h2 id="setupTitle">Lojë e re</h2>
+<p id="setupNote"></p>
+<label>♔ Të bardhat<input id="playerW" maxlength="40" autocomplete="off" placeholder="Lojtari 1"></label>
+<button type="button" id="swap">⇅ Ndërro ngjyrat</button>
+<label>♚ Të zezat<input id="playerB" maxlength="40" autocomplete="off" placeholder="Lojtari 2"></label>
+<label>Koha për secilin lojtar<select id="duration">
+<option value="0">Pa kufi · kohë e kaluar</option>
+<option value="1">1 minutë</option><option value="3">3 minuta</option><option value="5">5 minuta</option>
+<option value="10" selected>10 minuta</option><option value="15">15 minuta</option>
+<option value="30">30 minuta</option><option value="60">60 minuta</option><option value="custom">Tjetër…</option>
+</select></label>
+<label id="customRow" hidden>Minuta (1–180)<input id="minutes" type="number" min="1" max="180" step="1" required disabled value="20"></label>
+<p>Emrat dhe ndeshjet ruhen vetëm në këtë shfletues. Nuk krijohen llogari dhe nuk ka sinkronizim mes pajisjeve.</p>
+<div class="pair"><button type="button" id="cancelSetup">Anulo</button><button id="apply">Përgatit lojën</button></div>
+</form></dialog>
+<dialog id="library" aria-labelledby="archiveTitle">
+<div class="demoHead"><h2 id="archiveTitle">Ndeshjet e mia</h2><button id="closeList">Mbyll</button></div>
+<p>Vetëm në këtë shfletues, pa autentikim ose sinkronizim. Pastrimi i të dhënave i fshin ndeshjet. Eksporto PGN për një kopje.</p>
+<button id="exportAll">Eksporto të gjitha · PGN</button>
+<div id="games"></div>
+</dialog>
+<dialog id="review" aria-labelledby="reviewTitle">
+<div class="demoHead"><b id="reviewTitle">Rishikim</b><button id="backList">Te lista</button></div>
+<p id="reviewMeta"></p><div id="reviewClocks"></div><div id="replay"></div>
+<p id="reviewStep" aria-live="polite"></p>
+<div class="pair"><button id="first" aria-label="Fillimi">|←</button><button id="earlier">Pas</button><button id="later">Para</button><button id="final" aria-label="Fundi">→|</button></div>
+<div id="notation"></div><button id="exportOne">Ruaj PGN</button>
+</dialog>
 <main>
 <section>
 <div class="pair"><button id="camera">Aktivizo kamerën</button><button id="cal">Kalibro</button></div>
@@ -21,8 +53,9 @@
 <div id="choices"></div>
 </section>
 <section>
-<div class="pair"><div id="white"></div><div id="black"></div></div>
+<div class="pair"><div id="white"><div id="nameW"></div><b id="timeW"></b></div><div id="black"><div id="nameB"></div><b id="timeB"></b></div></div>
 <div class="pair"><button id="run"></button><button id="undo">Kthe lëvizjen</button></div>
+<div id="finishOptions" hidden><div class="pair"><button id="resign">Dorëzim</button><button id="draw">Barazim me marrëveshje</button></div></div>
 <div id="analysis"></div>
 <button id="showMate" hidden>Show it</button>
 <p id="missing" hidden>Stockfish nuk dha variant të plotë deri në mat.</p>
@@ -42,6 +75,8 @@
 </main><footer style="text-align:center;padding:1rem">Videoja përpunohet në pajisje. · Stockfish.js 19 Lite (19.0.2) · <a href="stockfish/Copying.txt">GPLv3</a> · <a href="stockfish/SOURCES.html" rel="noreferrer">Burimi, rrjeti NNUE dhe licencat</a></footer>
 <script type="module" src="app.mjs"></script>
 </html>
+
+
 
 
 
