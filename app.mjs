@@ -48,11 +48,11 @@ function button(parent,title,fn){
  let btn=document.createElement('button');btn.textContent=title;btn.onclick=fn;$(parent).append(btn);return btn
 }
 function board(){
- $('board').replaceChildren();$('promos').replaceChildren()
+ $('promos').replaceChildren()
  text('manual',end||(!running?'Nis orën për të regjistruar lëvizje.':selected==null?'Manualisht, prek figurën dhe pastaj destinacionin.':'Zgjidh destinacionin për '+sq(selected)))
- for(let i=0;i<64;i++){
-  const p=s.b[i],glyph=p==='.'?'':String.fromCodePoint(9812+'KQRBNPkqrbnp'.indexOf(p))+'\uFE0E'
-  let btn=button('board',glyph,()=>{
+ drawBoard('board',s)
+}
+function selectSquare(i){
    if(!running)return
    let options=moves.filter(m=>m.i===selected&&m.j===i)
    if(options.length===1)return commit(options[0])
@@ -62,13 +62,65 @@ function board(){
     return
    }
    selected=i!==selected&&moves.some(m=>m.i===i)?i:null;board()
-  })
+}
+function drawBoard(id,state,lastMove){
+ $(id).replaceChildren()
+ for(let i=0;i<64;i++){
+  const p=state.b[i],glyph=p==='.'?'':String.fromCodePoint(9812+'KQRBNPkqrbnp'.indexOf(p))+'\uFE0E'
+  const btn=button(id,glyph,id==='board'?()=>selectSquare(i):null)
   btn.setAttribute('aria-label',sq(i)+' '+p)
   if((i+(i>>3))%2)btn.className='dark'
-  if(i===selected)btn.classList.add('selected')
-  if(moves.some(m=>m.i===selected&&m.j===i))btn.classList.add('target')
+  if(id==='board'){
+   if(i===selected)btn.classList.add('selected')
+   if(moves.some(m=>m.i===selected&&m.j===i))btn.classList.add('target')
+  }else{
+   btn.disabled=true
+   if(i===lastMove?.i)btn.classList.add('from')
+   if(i===lastMove?.j)btn.classList.add('to')
+  }
   let label=document.createElement('small')
   label.textContent=(i%8?'':sq(i)[1])+(i>=56?sq(i)[0]:'');btn.append(label)
+ }
+}
+let variation,index=0
+function displayAnalysis(result,line){
+ text('analysis',result)
+ if(variation!==line&&$('demo').open)$('demo').close()
+ variation=line
+ $('showMate').hidden=!line?.steps
+ $('missing').hidden=!line||!!line.steps
+}
+$('demo').onclose=()=>{
+ if(!$('demo').open){
+  $('preview').replaceChildren()
+  text('step','')
+ }
+}
+function preview(at){
+ const steps=variation?.steps
+ if(!steps||at<0||at>steps.length)return
+ index=at
+ const item=steps[index-1],ply=log.length+index-1
+ drawBoard('preview',item?.move.next??s,item?.move)
+ const action=item?(1+Math.floor(ply/2))+(ply%2?'… ':'. ')+item.name:'Pozicioni aktual'
+ text('step',index+' / '+steps.length+' · '+action+(index===steps.length?' · Mat':''))
+ $('prev').disabled=!index
+ $('next').disabled=index===steps.length
+}
+$('showMate').onclick=()=>{
+ if(!variation?.steps)return
+ text('demoTitle','Stockfish · Mat në '+Math.abs(variation.n))
+ text('demoNote','Variant demonstrues. '+(running?'Ora reale vazhdon.':'Ora reale është në pauzë.'))
+ preview(0)
+ $('demo').showModal()
+}
+$('prev').onclick=()=>preview(index-1)
+$('next').onclick=()=>preview(index+1)
+$('leave').onclick=()=>$('demo').close()
+$('demo').onkeydown=e=>{
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+  e.preventDefault()
+  preview(index+(e.key==='ArrowRight'?1:-1))
  }
 }
 function historyText(){return log.map((r,i)=>(i%2?'':(i/2+1)+'. ')+r.name).join(' ')}
@@ -81,8 +133,8 @@ function render(){
  text('history',historyText()||'Ende pa lëvizje')
  $('history').scrollTop=$('history').scrollHeight
  cancelAnalysis?.()
- if(end)text('analysis',end)
- else cancelAnalysis=analyze(s,log,result=>text('analysis',result))
+ if(end)displayAnalysis(end)
+ else cancelAnalysis=analyze(s,log,displayAnalysis)
 }
 function commit(m,snapshot){
  if(!running||!moves.includes(m))return
@@ -175,5 +227,7 @@ function suspend(){pause();board();clearDetection()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
 window.addEventListener('pagehide',suspend)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+
+
 
 

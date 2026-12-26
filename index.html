@@ -24,6 +24,15 @@
 <div class="pair"><div id="white"></div><div id="black"></div></div>
 <div class="pair"><button id="run"></button><button id="undo">Kthe lëvizjen</button></div>
 <div id="analysis"></div>
+<button id="showMate" hidden>Show it</button>
+<p id="missing" hidden>Stockfish nuk dha variant të plotë deri në mat.</p>
+<dialog id="demo" aria-labelledby="demoTitle">
+ <div class="demoHead"><b id="demoTitle"></b><button id="leave">Kthehu në lojë</button></div>
+ <p id="demoNote"></p>
+ <div id="preview"></div>
+ <p id="step" aria-live="polite"></p>
+ <div class="pair"><button id="prev">← Pas</button><button id="next">Para →</button></div>
+</dialog>
 <div id="board"></div>
 <p id="manual"></p>
 <div id="promos"></div>
@@ -33,5 +42,6 @@
 </main><footer style="text-align:center;padding:1rem">Videoja përpunohet në pajisje. · Stockfish.js 19 Lite (19.0.2) · <a href="stockfish/Copying.txt">GPLv3</a> · <a href="stockfish/SOURCES.html" rel="noreferrer">Burimi, rrjeti NNUE dhe licencat</a></footer>
 <script type="module" src="app.mjs"></script>
 </html>
+
 
 

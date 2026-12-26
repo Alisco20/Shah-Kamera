@@ -1,4 +1,29 @@
-import {initial,legal,sq} from './chess.mjs'
+import {initial,legal,sq,san,check,key,dead} from './chess.mjs'
+
+const uci=m=>sq(m.i)+sq(m.j)+m.promo.toLowerCase()
+// A positive UCI mate ends on our move, a negative one on the opponent's.
+export function mateLine(root,log,line){
+ if(!score(line,root.w)||/\bmultipv (?!1\b)/.test(line))return null
+ const n=Number(line.match(/\bscore mate (-?\d+)\b/)?.[1])
+ if(!n)return null
+ const pv=line.match(/\bpv\s+(.+)$/)?.[1].trim().split(/\s+/)??[]
+ const incomplete={n,steps:null}
+ if(pv.length!==2*Math.abs(n)-(n>0?1:0))return incomplete
+ const seen=[key(initial(),[]),...log.map(r=>r.key)]
+ const steps=[]
+ let state=root,ms=legal(root)
+ for(const token of pv){
+  const m=ms.find(move=>uci(move)===token)
+  if(!m)return incomplete
+  steps.push({name:san(state,m,ms),move:m})
+  state=m.next
+  ms=legal(state)
+  const k=key(state,ms)
+  seen.push(k)
+  if(ms.length&&(state.h>=150||dead(state)||seen.filter(v=>v===k).length>=5))return incomplete
+ }
+ return !ms.length&&check(state)?{n,steps}:incomplete
+}
 
 // Reconstruct UCI moves also for games saved before Stockfish was added.
 function position(log){
@@ -6,7 +31,7 @@ function position(log){
  for(const entry of log){
   const m=legal(s).find(m=>m.next.b===entry.next.b)
   if(!m)throw Error('Invalid move history')
-  line.push(sq(m.i)+sq(m.j)+m.promo.toLowerCase())
+  line.push(uci(m))
   s=m.next
  }
  return 'position startpos'+(line.length?' moves '+line.join(' '):'')
@@ -28,6 +53,7 @@ export function score(line,white){
 }
 export function analyze(s,log,show){
  let worker,timer,closed=false,received=false
+ let signature,variation
  function stop(){
   clearTimeout(timer)
   if(worker){
@@ -75,7 +101,15 @@ export function analyze(s,log,show){
      return
     }else{
      const result=score(line,s.w)
-     if(result){received=true;show(result)}
+     if(result){
+      received=true
+      const id=line.match(/\bscore mate -?\d+/)?.[0]+'|'+(line.match(/\bpv .+$/)?.[0]??'')
+      if(id!==signature){
+       signature=id
+       variation=mateLine(s,log,line)
+      }
+      show(result,variation)
+     }
     }
    }
   }
