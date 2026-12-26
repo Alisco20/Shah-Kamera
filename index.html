@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="sq">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102e29">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="style.css">
+<title>Shah Kamera</title>
+<header><strong>♞ &nbsp; Shah Kamera</strong><span id="status"></span></header>
+<main>
+<section>
+<div class="pair"><button id="camera">Aktivizo kamerën</button><button id="cal">Kalibro</button></div>
+<video playsinline muted autoplay hidden></video>
+<div id="frame"><canvas id="feed" width="640" height="360"></canvas><canvas id="grid" width="640" height="360"></canvas></div>
+<p id="hint" role="status"></p>
+<button id="sync">Ruaj pamjen e pozicionit aktual</button>
+<details><summary>Njohja automatike</summary>
+<label><input id="auto" type="checkbox"> Regjistro pa konfirmim kur ka përputhje të vetme e të fortë</label>
+<label>Pragu i ndryshimit <input id="limit" type="number" min="4" max="100" value="18"></label>
+</details>
+<div id="choices"></div>
+</section>
+<section>
+<div class="pair"><div id="white"></div><div id="black"></div></div>
+<div class="pair"><button id="run"></button><button id="undo">Kthe lëvizjen</button></div>
+<div id="analysis"></div>
+<div id="board"></div>
+<p id="manual"></p>
+<div id="promos"></div>
+<h3>Historia</h3><div id="history"></div>
+<div class="pair"><button id="save">Ruaj PGN</button><button id="reset">Lojë e re</button></div>
+</section>
+</main><footer style="text-align:center;padding:1rem">Videoja përpunohet në pajisje. · Stockfish.js 19 Lite (19.0.2) · <a href="stockfish/Copying.txt">GPLv3</a> · <a href="stockfish/SOURCES.html" rel="noreferrer">Burimi, rrjeti NNUE dhe licencat</a></footer>
+<script type="module" src="app.mjs"></script>
+</html>
+
+
