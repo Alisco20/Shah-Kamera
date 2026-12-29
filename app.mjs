@@ -1,3 +1,4 @@
+import {loadCameraModel,monitor,reconcile,supportsMove} from './camera-recorder.mjs'
 import {analyze} from './analysis.mjs'
 import {initial,legal,sq,san,dead,key,check} from './chess.mjs'
 import {valid,project,sample,diff,observe} from './vision.mjs'
@@ -58,27 +59,36 @@ function paintClocks(){
 }
 function clocks(){tick();paintClocks()}
 function controls(){
+ $('modeRow').hidden=!ai()
+ $('stopCorrect').hidden=!(ai()&&live&&running)
+ text('modeNote',automatic()?'Prit regjistrimin para hapit tjetër. Në paqartësi loja ndalet.':'Konfirmo çdo propozim të stabilizuar. Ora ecën deri në konfirmim.')
+ $('classicOptions').hidden=ai()
+ $('cal').hidden=ai()
+ $('aiInfo').hidden=!ai()
  text('nameW','♔ E bardhë · '+names[0])
  text('nameB','♚ E zezë · '+names[1])
  text('status',end||(names[active()]+(check(s)?' në shah':' në radhë')+(running?'':' · pauzë')))
  text('run',running?'Pauzë':played()?'Vazhdo':'Fillo')
- $('run').disabled=!!end
+ $('run').disabled=!!end||loading
  $('undo').disabled=!log.length||!!decision?.manual||!!decision?.timeout
  $('finishOptions').hidden=!played()||!!end
  text('configure',played()?'Lojë e re':'Lojtarët dhe koha')
  $('frame').hidden=!live
- $('sync').hidden=!live
+ $('sync').hidden=!live||ai()
  $('cal').disabled=!live
  $('sync').disabled=!map||!live||!!end
  paintClocks()
 }
 function pause(){
+ correcting=false
+ stopSession()
  tick();running=false;controls();persist()
 }
 function hint(t){text('hint',t)}
 function clearDetection(snapshot){
  previous=null;stable=0;pending=false;base=snapshot
  $('choices').replaceChildren()
+ if(ai()&&live){hint(end||'ChessCam · përputh tabelën me diagramin dhe nis orën.');return}
  hint(!live?'Vendos telefonin mbi tabelë ose luaj manualisht në diagram.':!map?'Prek qoshen e jashtme të '+['a8','h8','h1','a1'][points.length]+' ('+['majtas lart nga ana e bardhë','djathtas lart','djathtas poshtë','majtas poshtë'][points.length]+').':!base?'Përputh tabelën fizike me diagramin. Largo duart dhe ruaj pamjen.':running?'Po vëzhgoj tabelën.':'Pamja u ruajt. Nis orën për zbulim.')
 }
 function button(parent,title,fn){
@@ -86,11 +96,11 @@ function button(parent,title,fn){
 }
 function board(){
  $('promos').replaceChildren()
- text('manual',end||(!running?'Nis orën për të regjistruar lëvizje.':selected==null?'Manualisht, prek figurën dhe pastaj destinacionin.':'Zgjidh destinacionin për '+sq(selected)))
+ text('manual',end||(correcting?'Korrigjim në pauzë · prek figurën dhe destinacionin.':!running?'Nis orën për të regjistruar lëvizje.':selected==null?'Manualisht, prek figurën dhe pastaj destinacionin.':'Zgjidh destinacionin për '+sq(selected)))
  drawBoard('board',s)
 }
 function selectSquare(i){
-   if(!running)return
+   if(!running&&!correcting)return
    let options=moves.filter(m=>m.i===selected&&m.j===i)
    if(options.length===1)return commit(options[0])
    if(options.length){
@@ -178,7 +188,7 @@ function render(){
  selected=null;s=log.at(-1)?.next||initial();moves=legal(s)
  decision=decision||outcome()
  end=decision?summary(current()):''
- if(end)running=false
+ if(end){running=false;stopSession()}
  controls();board();persist()
  text('history',notation(log)||'Ende pa lëvizje')
  $('history').scrollTop=$('history').scrollHeight
@@ -186,21 +196,25 @@ function render(){
  if(end)displayAnalysis(end)
  else cancelAnalysis=analyze(s,log,displayAnalysis)
 }
-function commit(m,snapshot){
- if(!running||!moves.includes(m))return
+function commit(m,snapshot,fromAI=false){
+ if((!running&&!correcting)||end||!moves.includes(m))return
  tick()
- if(!running)return
+ if(!running&&!correcting)return
+ const corrected=correcting;correcting=false
  log.push({name:san(s,m,moves),next:m.next,key:key(m.next,legal(m.next)),times:[...times]})
  render();clearDetection(snapshot)
+ if(corrected&&!end)hint('Korrigjimi u ruajt. Kontrollo tabelën dhe shtyp Vazhdo.')
+ if(ai()&&running){if(fromAI)session?.refresh();else{stopSession();startSession()}}
 }
 $('run').onclick=()=>{
  if(end)return
+ correcting=false
  if(running)pause()
  else{
   if(!played())started=Date.now()
   last=performance.now();running=true;controls();persist()
  }
- selected=null;board();clearDetection(base)
+ selected=null;board();clearDetection(base);startSession()
 }
 $('undo').onclick=()=>{
  pause()
@@ -215,7 +229,7 @@ function finish(draw){
 }
 $('resign').onclick=()=>finish(false)
 $('draw').onclick=()=>finish(true)
-function pauseForDialog(){if(running){pause();board();clearDetection(base)}}
+function pauseForDialog(){if(running||correcting){pause();board();clearDetection(base)}}
 $('reset').onclick=$('configure').onclick=()=>{
  pauseForDialog()
  $('playerW').value=names[0];$('playerB').value=names[1]
@@ -350,20 +364,158 @@ function calibrate(){
  pause();points=[];map=null;overlay.clearRect(0,0,grid.width,grid.height);clearDetection();controls();board()
 }
 $('cal').onclick=calibrate
-$('camera').onclick=async()=>{
- if(live){
-  video.srcObject.getTracks().forEach(t=>t.stop());live=false;text('camera','Aktivizo kamerën');calibrate();ctx.clearRect(0,0,feed.width,feed.height);return
+const ai=()=>$('source').value==='ai'
+let session,createAI,loading=false,revision=0,settle,requestId=0
+let candidate=null,correcting=false
+const automatic=()=>$('recordMode').value==='auto'
+function invalidate(){
+ revision++;clearTimeout(settle);candidate=null
+ $('choices').replaceChildren()
+}
+function stopSession(){
+ invalidate()
+ session?.stop();session=null
+ text('fps','')
+}
+$('stopCorrect').onclick=()=>attention('Kontroll manual.')
+function attention(reason){
+ pause();selected=null;board()
+ if(end)return
+ hint(reason+' Ora u ndal. Kontrollo tabelën para rifillimit.')
+ button('choices','Korrigjo në diagram',()=>{
+  correcting=true;selected=null;board()
+  hint('Zgjidh një lëvizje ligjore në diagram. Ora mbetet në pauzë.')
+  $('board').scrollIntoView({block:'center'})
+ })
+ if(log.length)button('choices','Kthe lëvizjen e fundit',()=>$('undo').click())
+ button('choices','Riprovo dhe vazhdo',()=>$('run').click())
+}
+function recorderLine(game){
+ const previous=candidate
+ invalidate()
+ const ticket=revision
+ const update=reconcile(game,log,s,moves)
+ const problem=update.error||(update.rest?.length>1?'Disa hapa njëherësh · '+update.rest.join(' '):null)
+ if(problem||(!update.next&&previous)){
+  // Leave the recorder callback before stopping its WASM session.
+  queueMicrotask(()=>{if(ticket===revision&&running)attention(problem||'ChessCam tërhoqi propozimin.')})
+  return
  }
+ if(!update.next){hint('ChessCam po vëzhgon tabelën.');return}
+ const now=performance.now()
+ const changes=(previous?.changes??0)+Number(!!previous)
+ if(changes>=3){
+  queueMicrotask(()=>{if(ticket===revision&&running)attention('Propozimi po ndryshon shpesh.')})
+  return
+ }
+ candidate={...update,ticket,since:now,frames:0,changes}
+ hint('Paraprake · '+update.rest[0]+' · po kontrolloj pamjen…')
+ settle=setTimeout(()=>{
+  if(ticket===revision&&running)attention('Pamje e paqartë ose pa kuadro të reja për '+update.rest[0]+'.')
+ },5000)
+}
+function observeCandidate(frame){
+ const c=candidate
+ if(!c||!running||!session)return
+ const now=performance.now()
+ if(c.shown){
+  c.misses=supportsMove(frame,s,c.next,moves)?0:c.misses+1
+  if(c.misses>=3)attention('Pamja nuk përputhet më me propozimin.')
+  return
+ }
+ c.frames=supportsMove(frame,s,c.next,moves)?c.frames+1:0
+ if(now-c.since<1800||c.frames<4)return
+ clearTimeout(settle)
+ const name=c.rest[0]
+ if(automatic()){
+  if(c.next.promo){attention('Promovim · zgjidh figurën në diagram.');return}
+  invalidate()
+  commit(c.next,undefined,true)
+  if(running)hint('U regjistrua '+name+' · '+names[active()]+' në radhë.')
+  return
+ }
+ c.shown=true;c.misses=0
+ hint('ChessCam · '+name+'. Krahasoje me tabelën. Ora vazhdon.')
+ button('choices','Konfirmo '+name,()=>{
+  if(c.ticket!==revision||!running||!session)return
+  invalidate();commit(c.next,undefined,true)
+ })
+ button('choices','Korrigjo',()=>attention('Propozimi nuk u regjistrua.'))
+}
+$('recordMode').onchange=()=>{
+ if(running)pause()
+ correcting=false;selected=null;controls();board();clearDetection(base)
+}
+function startSession(){
+ if(!ai()||!live||!running||!createAI||session)return
  try{
-  video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false})
+  hint('ChessCam po kërkon tabelën…')
+  session=monitor({create:createAI,video,history:notation(log),onLine:recorderLine,
+   onDetect:frame=>{
+    observeCandidate(frame)
+    if($('hint').textContent==='ChessCam po kërkon tabelën…'&&session?.located)hint('ChessCam po vëzhgon tabelën.')
+   },
+   onFps:value=>text('fps',value?'ChessCam · '+Number(value).toFixed(1)+' kuadro/s':''),
+   onRoi:roi=>{
+    overlay.clearRect(0,0,grid.width,grid.height)
+    if(session)session.located=!!roi
+    if(!roi)return
+    const k=grid.width/video.videoWidth
+    overlay.lineWidth=3;overlay.strokeStyle='#ffcc44'
+    overlay.strokeRect(roi.x*k,roi.y*k,roi.width*k,roi.height*k)
+   },
+   onError:err=>{
+    pause();board();hint('ChessCam ndaloi ('+(err.code||'gabim')+'). Riprovo ose përdor diagramin.')
+   }
+  })
+ }catch(e){pause();board();hint('ChessCam nuk u nis. '+e.message)}
+}
+async function prepareMode(){
+ const ticket=++requestId
+ loading=ai()&&live&&!createAI
+ controls()
+ if(!loading)return
+ hint('Duke ngarkuar ChessCam dhe modelin lokal…')
+ try{
+  const create=await loadCameraModel()
+  if(ticket!==requestId)return
+  createAI=create
+  hint('ChessCam gati. Përputh diagramin me tabelën dhe nis orën.')
+ }catch(e){
+  if(ticket!==requestId)return
+  $('source').value='classic'
+  hint('ChessCam nuk u ngarkua. Përdor kalibrimin me katër qoshe ose diagramin. '+e.message)
+ }finally{if(ticket===requestId){loading=false;controls()}}
+}
+$('source').onchange=()=>{calibrate();prepareMode()}
+async function openCamera(deviceId){
+ $('camera').disabled=true
+ try{
+  video.srcObject=await navigator.mediaDevices.getUserMedia({video:{...(deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'environment'}}),width:{ideal:1280}},audio:false})
   await video.play()
   grid.width=feed.width=640;grid.height=feed.height=Math.round(640*video.videoHeight/video.videoWidth)
   live=true;text('camera','Fik kamerën');calibrate()
-  video.srcObject.getVideoTracks()[0].onended=()=>{if(live)$('camera').click()}
- }catch{video.srcObject?.getTracks().forEach(t=>t.stop());hint('Kamera nuk u hap. Kontrollo lejen dhe HTTPS.')}
+  const track=video.srcObject.getVideoTracks()[0]
+  track.onended=()=>{if(live&&video.srcObject?.getVideoTracks()[0]===track)closeCamera()}
+  const cameras=await navigator.mediaDevices.enumerateDevices().catch(()=>[])
+  $('device').replaceChildren()
+  for(const d of cameras.filter(d=>d.kind==='videoinput'))$('device').add(new Option(d.label||'Kamera '+($('device').length+1),d.deviceId))
+  $('device').value=track.getSettings().deviceId||''
+  $('devices').hidden=!live||!$('device').length
+  await prepareMode()
+ }catch{closeCamera();hint('Kamera nuk u hap. Kontrollo lejen dhe HTTPS.')}
+ finally{$('camera').disabled=false}
 }
+function closeCamera(){
+ requestId++;loading=false
+ video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null
+ live=false;text('camera','Aktivizo kamerën');$('devices').hidden=true
+ calibrate();ctx.clearRect(0,0,feed.width,feed.height)
+}
+$('camera').onclick=()=>live?closeCamera():openCamera()
+$('device').onchange=()=>{const id=$('device').value;closeCamera();openCamera(id)}
 grid.onpointerdown=e=>{
- if(!live||map)return
+ if(!live||map||ai())return
  let r=grid.getBoundingClientRect()
  points.push([(e.clientX-r.left)*grid.width/r.width,(e.clientY-r.top)*grid.height/r.height])
  overlay.fillStyle=overlay.strokeStyle='#ffcc44'
@@ -385,7 +537,7 @@ function scan(){
   grid.height=feed.height=Math.round(640*video.videoHeight/video.videoWidth);calibrate()
  }
  ctx.drawImage(video,0,0,feed.width,feed.height)
- if(!running||!base)return
+ if(ai()||!running||!base)return
  let frame=capture(),still=previous&&Math.max(...diff(previous,frame))<7
  if(pending){
   if(Math.max(...diff(pending,frame))<7)return
@@ -412,6 +564,9 @@ function suspend(){pause();board();clearDetection()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
 window.addEventListener('pagehide',suspend)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+
+
+
 
 
 

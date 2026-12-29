@@ -41,16 +41,22 @@
 </dialog>
 <main>
 <section>
+<label for="source">Njohja e lëvizjeve</label>
+<select id="source"><option value="ai">ChessCam · lokal</option><option value="classic">Krahasim i pamjeve · 4 qoshe</option></select>
+<label id="modeRow">Regjistrimi me ChessCam
+<select id="recordMode"><option value="auto">Automatik</option><option value="confirm">Me konfirmim</option></select></label>
+<label id="devices" hidden>Kamera<select id="device"></select></label>
 <div class="pair"><button id="camera">Aktivizo kamerën</button><button id="cal">Kalibro</button></div>
 <video playsinline muted autoplay hidden></video>
 <div id="frame"><canvas id="feed" width="640" height="360"></canvas><canvas id="grid" width="640" height="360"></canvas></div>
 <p id="hint" role="status"></p>
 <button id="sync">Ruaj pamjen e pozicionit aktual</button>
-<details><summary>Njohja automatike</summary>
+<div id="choices"></div>
+<button id="stopCorrect" hidden>Ndalo për korrigjim</button>
+<div id="aiInfo" hidden><p id="modeNote"></p><output id="fps"></output><p><a href="recorder-assets/recorder-LICENSE.txt">ChessCam Recorder · MIT</a> · <a href="recorder-assets/model-LICENSE.txt">Model · MIT</a> · <a href="recorder-assets/model-NOTICE.txt">Atribuime</a> · <a href="recorder-assets/Apache-2.0.txt">LiteRT · Apache 2.0</a> · <a href="recorder-assets/SOURCES.txt">Burimet</a></p></div><details id="classicOptions"><summary>Njohja automatike</summary>
 <label><input id="auto" type="checkbox"> Regjistro pa konfirmim kur ka përputhje të vetme e të fortë</label>
 <label>Pragu i ndryshimit <input id="limit" type="number" min="4" max="100" value="18"></label>
 </details>
-<div id="choices"></div>
 </section>
 <section>
 <div class="pair"><div id="white"><div id="nameW"></div><b id="timeW"></b></div><div id="black"><div id="nameB"></div><b id="timeB"></b></div></div>
@@ -75,6 +81,8 @@
 </main><footer style="text-align:center;padding:1rem">Videoja përpunohet në pajisje. · Stockfish.js 19 Lite (19.0.2) · <a href="stockfish/Copying.txt">GPLv3</a> · <a href="stockfish/SOURCES.html" rel="noreferrer">Burimi, rrjeti NNUE dhe licencat</a></footer>
 <script type="module" src="app.mjs"></script>
 </html>
+
+
 
 
 

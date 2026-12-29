@@ -44,3 +44,8 @@ dialog{max-height:92dvh;overscroll-behavior:contain}
 .gameResult{justify-self:end;background:#dcefe5;color:#114637;padding:3px 8px;border-radius:7px;text-align:center}
 .gameReason,.gameCount{font-size:13px;font-weight:500}
 .gameCount{color:#116453;text-align:right}
+#source,#device,#recordMode{width:100%;padding:10px;border-radius:8px;background:white;font:inherit;color:inherit;border:1px solid #9db1a5}
+#device{margin-top:6px}
+#fps{font-size:14px;color:#116453}
+#choices button:first-child{background:#116453;color:white}
+

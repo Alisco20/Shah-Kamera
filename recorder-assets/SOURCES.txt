@@ -1,0 +1,18 @@
+Shah Kamera | browser components
+
+@chesscam/recorder 0.6.0 (MIT, recorder-LICENSE.txt)
+https://github.com/Pbatch/ChessCamRecorder/tree/ad9d908c40e30dc331b423bee4c76acbe4fdca24
+https://www.npmjs.com/package/@chesscam/recorder/v/0.6.0
+recorder/vision/worker.js uses a relative LiteRT import.
+
+ChessCam MobileNetV4 v6 INT8 (MIT, model-LICENSE.txt)
+https://huggingface.co/PBatch23888/chesscam-mobilenetv4/tree/524098083f28970ad440e49431d18d3458603241
+See model-NOTICE.txt for upstream contributions and training data terms.
+No datasets are included.
+
+LiteRT.js 2.6.0 (Apache License 2.0, Apache-2.0.txt)
+https://www.npmjs.com/package/@litertjs/core/v/2.6.0
+https://www.npmjs.com/package/@litertjs/wasm-utils/v/2.6.0
+core.js uses a relative wasm-utils import. Runtime binaries are unchanged.
+
+Stockfish.js 19 Lite single thread: ../stockfish/SOURCES.html and ../stockfish/Copying.txt
